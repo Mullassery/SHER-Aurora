@@ -19,6 +19,11 @@ jobs:
         rust: [stable, beta]
     steps:
       - uses: actions/checkout@v4
+      # aurora-gtk declares an optional path dependency on ../../../SHER-Input;
+      # Cargo resolves every path dependency's manifest even when the
+      # feature is off, so the sibling repo must exist next to this checkout.
+      - name: Checkout SHER-Input sibling
+        run: git clone --depth 1 https://github.com/Mullassery/SHER-INPUT.git ../SHER-Input
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@master
@@ -82,6 +87,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # aurora-gtk declares an optional path dependency on ../../../SHER-Input;
+      # Cargo resolves every path dependency's manifest even when the
+      # feature is off, so the sibling repo must exist next to this checkout.
+      - name: Checkout SHER-Input sibling
+        run: git clone --depth 1 https://github.com/Mullassery/SHER-INPUT.git ../SHER-Input
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
@@ -92,6 +102,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # aurora-gtk declares an optional path dependency on ../../../SHER-Input;
+      # Cargo resolves every path dependency's manifest even when the
+      # feature is off, so the sibling repo must exist next to this checkout.
+      - name: Checkout SHER-Input sibling
+        run: git clone --depth 1 https://github.com/Mullassery/SHER-INPUT.git ../SHER-Input
 
       - name: Install dependencies (Ubuntu)
         run: |
@@ -112,6 +127,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # aurora-gtk declares an optional path dependency on ../../../SHER-Input;
+      # Cargo resolves every path dependency's manifest even when the
+      # feature is off, so the sibling repo must exist next to this checkout.
+      - name: Checkout SHER-Input sibling
+        run: git clone --depth 1 https://github.com/Mullassery/SHER-INPUT.git ../SHER-Input
       - uses: rustsec/audit-check@v2.0.0
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
@@ -124,6 +144,11 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
+      # aurora-gtk declares an optional path dependency on ../../../SHER-Input;
+      # Cargo resolves every path dependency's manifest even when the
+      # feature is off, so the sibling repo must exist next to this checkout.
+      - name: Checkout SHER-Input sibling
+        run: git clone --depth 1 https://github.com/Mullassery/SHER-INPUT.git ../SHER-Input
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
