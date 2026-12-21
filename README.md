@@ -2,8 +2,16 @@
 
 A GNOME design system for Rust: design tokens, typography, color, motion, sound, icons, and a growing set of real GTK4 widgets — backed by an automated WCAG accessibility audit.
 
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![CI](../aurora/actions/workflows/ci.yml/badge.svg)](../aurora/actions/workflows/ci.yml)
+<!-- badges:start -->
+[![License](https://img.shields.io/github/license/Mullassery/aurora)](https://github.com/Mullassery/aurora/blob/main/LICENSE)
+
+[![CI](https://github.com/Mullassery/aurora/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Mullassery/aurora/actions/workflows/ci.yml)
+
+[![GitHub Stars](https://img.shields.io/github/stars/Mullassery/aurora?style=social)](https://github.com/Mullassery/aurora/stargazers)
+[![GitHub Forks](https://img.shields.io/github/forks/Mullassery/aurora?style=social)](https://github.com/Mullassery/aurora/forks)
+[![Last Commit](https://img.shields.io/github/last-commit/Mullassery/aurora)](https://github.com/Mullassery/aurora/commits/main)
+[![Open Issues](https://img.shields.io/github/issues/Mullassery/aurora)](https://github.com/Mullassery/aurora/issues)
+<!-- badges:end -->
 
 ## What it is
 
