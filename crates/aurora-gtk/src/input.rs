@@ -54,35 +54,38 @@ impl InputSink for NoopSink {
     fn send_abs(&self, _axis: u16, _value: i32) {}
 }
 
+/// The consuming handle of a SHER-Input ring buffer.
+#[cfg(feature = "sher-input")]
+pub type SherRingConsumer<const N: usize> =
+    sher_input_core::Consumer<Arc<InputRingBuffer<sher_input_core::RawInputEvent, N>>>;
+
 /// Adapter from SHER-Input ring buffer of RawInputEvent.
+///
+/// It owns the ring's single [`sher_input_core::Consumer`], so nothing else
+/// can pop from the same buffer. Create the pair with
+/// [`InputRingBuffer::channel`] and hand the producer to the reader thread.
 #[cfg(feature = "sher-input")]
 pub struct SherInputSource<const N: usize> {
-    ring: Arc<InputRingBuffer<sher_input_core::RawInputEvent, N>>,
+    consumer: Mutex<SherRingConsumer<N>>,
 }
 
 #[cfg(feature = "sher-input")]
 impl<const N: usize> SherInputSource<N> {
-    pub fn new(ring: Arc<InputRingBuffer<sher_input_core::RawInputEvent, N>>) -> Self {
-        Self { ring }
+    pub fn new(consumer: SherRingConsumer<N>) -> Self {
+        Self {
+            consumer: Mutex::new(consumer),
+        }
     }
 }
 
 #[cfg(feature = "sher-input")]
 impl<const N: usize> InputSource for SherInputSource<N> {
     fn try_pop(&self) -> Option<RawInputEvent> {
-        self.ring.pop().map(|e| RawInputEvent {
-            event_type: e.event_type,
-            code: e.code,
-            value: e.value,
-            timestamp: e.timestamp,
-        })
-    }
-}
-
-#[cfg(feature = "sher-input")]
-impl<const N: usize> InputSource for InputRingBuffer<sher_input_core::RawInputEvent, N> {
-    fn try_pop(&self) -> Option<RawInputEvent> {
-        self.pop().map(|e| RawInputEvent {
+        let mut consumer = self
+            .consumer
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        consumer.pop().map(|e| RawInputEvent {
             event_type: e.event_type,
             code: e.code,
             value: e.value,
@@ -272,5 +275,29 @@ mod tests {
         }
         d.poll_and_dispatch();
         assert_eq!(sink.keys.lock().unwrap().len(), 5);
+    }
+}
+
+#[cfg(all(test, feature = "sher-input"))]
+mod sher_input_tests {
+    use super::*;
+
+    #[test]
+    fn source_pops_from_the_ring_consumer_in_order() {
+        let (mut producer, consumer) = InputRingBuffer::<SherRawInputEvent, 8>::channel();
+        for code in [30, 31] {
+            producer
+                .push(SherRawInputEvent {
+                    event_type: 1,
+                    code,
+                    value: 1,
+                    timestamp: 0,
+                })
+                .unwrap();
+        }
+        let source = SherInputSource::new(consumer);
+        assert_eq!(source.try_pop().map(|e| e.code), Some(30));
+        assert_eq!(source.try_pop().map(|e| e.code), Some(31));
+        assert_eq!(source.try_pop(), None);
     }
 }
