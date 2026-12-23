@@ -12,24 +12,13 @@ pub use sher_input_core::{InputRingBuffer, RawInputEvent as SherRawInputEvent};
 
 /// A raw input event (hardware level). Duplicate of SHER-Input's raw event to
 /// allow use without a cross-repo dependency.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[repr(C)]
 pub struct RawInputEvent {
     pub event_type: u16, // 1=EV_KEY, 2=EV_REL, 3=EV_ABS
     pub code: u16,
     pub value: i32,
     pub timestamp: u64,
-}
-
-impl Default for RawInputEvent {
-    fn default() -> Self {
-        Self {
-            event_type: 0,
-            code: 0,
-            value: 0,
-            timestamp: 0,
-        }
-    }
 }
 
 /// Source of raw input events.
@@ -167,22 +156,21 @@ impl<S: InputSink> AuroraInputDispatcher<S> {
             _ => {}
         }
     }
-
-    /// Attach to GLib main loop as a timeout source (~500Hz default).
-    #[cfg(feature = "glib")]
-    pub fn attach_to_glib(&self, interval: Duration) -> glib::SourceId {
-        let dispatcher = self.clone();
-        let interval_ms = interval.as_millis() as u32;
-        glib::timeout_add_local(std::time::Duration::from_millis(interval_ms), move || {
-            let mut d = dispatcher.clone();
-            d.poll_and_dispatch();
-            glib::ControlFlow::Continue
-        })
-    }
 }
 
 #[cfg(feature = "glib")]
 impl<S: InputSink + 'static> AuroraInputDispatcher<S> {
+    /// Attach to GLib main loop as a timeout source.
+    ///
+    /// The timeout owns the dispatcher, so pointer and window state carry over
+    /// from one tick to the next. Call this on the main loop's thread.
+    pub fn attach_to_glib(mut self, interval: Duration) -> glib::SourceId {
+        glib::timeout_add_local(interval, move || {
+            self.poll_and_dispatch();
+            glib::ControlFlow::Continue
+        })
+    }
+
     /// Convenience constructor using glib timeout.
     pub fn spawn_glib(dispatcher: AuroraInputDispatcher<S>, interval: Duration) -> glib::SourceId {
         dispatcher.attach_to_glib(interval)
@@ -226,9 +214,12 @@ mod tests {
         }
     }
 
+    /// Window, key code and whether it was pressed.
+    type KeyEvent = (Option<u64>, u16, bool);
+
     #[derive(Clone, Default)]
     struct TestSink {
-        keys: Arc<Mutex<Vec<(Option<u64>, u16, bool)>>>,
+        keys: Arc<Mutex<Vec<KeyEvent>>>,
     }
 
     impl InputSink for TestSink {
@@ -299,5 +290,63 @@ mod sher_input_tests {
         assert_eq!(source.try_pop().map(|e| e.code), Some(30));
         assert_eq!(source.try_pop().map(|e| e.code), Some(31));
         assert_eq!(source.try_pop(), None);
+    }
+}
+
+#[cfg(all(test, feature = "glib"))]
+mod glib_tests {
+    use super::*;
+    use std::collections::VecDeque;
+
+    /// Hands out one event per tick: each event is followed by an empty read.
+    struct OnePerTick(Mutex<VecDeque<Option<RawInputEvent>>>);
+
+    impl InputSource for OnePerTick {
+        fn try_pop(&self) -> Option<RawInputEvent> {
+            self.0.lock().unwrap().pop_front().flatten()
+        }
+    }
+
+    #[derive(Clone, Default)]
+    struct MoveSink(Arc<Mutex<Vec<(i32, i32)>>>);
+
+    impl InputSink for MoveSink {
+        fn send_key(&self, _window_id: Option<u64>, _code: u16, _pressed: bool) {}
+        fn send_pointer_move(&self, _window_id: Option<u64>, x: i32, y: i32) {
+            self.0.lock().unwrap().push((x, y));
+        }
+        fn send_abs(&self, _axis: u16, _value: i32) {}
+    }
+
+    #[test]
+    fn pointer_position_carries_over_between_ticks() {
+        let abs = |code, value| {
+            Some(RawInputEvent {
+                event_type: 3,
+                code,
+                value,
+                timestamp: 0,
+            })
+        };
+        let source = OnePerTick(Mutex::new(VecDeque::from([
+            abs(0, 10),
+            None,
+            abs(1, 20),
+            None,
+        ])));
+        let sink = MoveSink::default();
+        let dispatcher = AuroraInputDispatcher::new(Arc::new(Mutex::new(source)), sink.clone());
+
+        let context = glib::MainContext::default();
+        let _guard = context.acquire().unwrap();
+        let id = dispatcher.attach_to_glib(Duration::from_millis(1));
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while sink.0.lock().unwrap().len() < 2 && std::time::Instant::now() < deadline {
+            context.iteration(false);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        id.remove();
+
+        assert_eq!(*sink.0.lock().unwrap(), [(10, 0), (10, 20)]);
     }
 }
